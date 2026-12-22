@@ -83,3 +83,4 @@
 - [ ] Visual workflow orchestration with **n8n** (connect `agent-service` and `crm-service` via webhooks/HTTP nodes for external automations)
 - [ ] **Telegram bot** integration (webhook/polling client forwarding messages to `agent-service /chat` with persistent `session_id`)
 - [ ] Task queues & external service integrations (payments, shipping notifications)
+- [ ] Create a reusable **Copier** project template based on the finished repo (parameterize service names, DB ports, and env vars; include boilerplate stubs, `.jinja` configs, and static files)
