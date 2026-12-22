@@ -1,0 +1,35 @@
+# Git metadata
+.git
+.gitignore
+
+# Environment variables & secrets
+.env
+.env.*
+
+# Virtual environments
+.venv
+venv
+env
+
+# Python caches & compiled files (recursive with **/)
+**/__pycache__
+**/*.py[cod]
+**/*$py.class
+**/*.so
+
+# Testing & linting caches
+.pytest_cache
+.ruff_cache
+.mypy_cache
+htmlcov
+.coverage
+
+# IDE / OS files
+.vscode
+.idea
+.DS_Store
+
+# Documentation (not needed inside the runtime container)
+README.md
+TODO.md
+ROADMAP.md

@@ -1,0 +1,16 @@
+# Web framework & ASGI server
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+
+# Validation & settings
+pydantic>=2.9.0
+python-dotenv>=1.0.1
+
+# AI Agent framework & async HTTP client (for crm-service)
+pydantic-ai>=0.0.18
+httpx>=0.28.0
+
+# Database (async SQLAlchemy 2.0 + PostgreSQL driver + migrations)
+sqlalchemy[asyncio]>=2.0.36
+asyncpg>=0.30.0
+alembic>=1.14.0
