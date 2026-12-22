@@ -1,0 +1,54 @@
+services:
+  crm-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${CRM_DB_USER:?Set CRM_DB_USER in .env}
+      POSTGRES_PASSWORD: ${CRM_DB_PASSWORD:?Set CRM_DB_PASSWORD in .env}
+      POSTGRES_DB: ${CRM_DB_NAME:?Set CRM_DB_NAME in .env}
+    ports:
+      - "${CRM_DB_PORT:?Set CRM_DB_PORT in .env}:5432"
+    volumes:
+      - crm_pg_data:/var/lib/postgresql/data
+    networks:
+      default:
+        aliases:
+          - ${CRM_DB_HOST:?Set CRM_DB_HOST in .env}
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${CRM_DB_USER:?Set CRM_DB_USER in .env} -d ${CRM_DB_NAME:?Set CRM_DB_NAME in .env}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  agent-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${AGENT_DB_USER:?Set AGENT_DB_USER in .env}
+      POSTGRES_PASSWORD: ${AGENT_DB_PASSWORD:?Set AGENT_DB_PASSWORD in .env}
+      POSTGRES_DB: ${AGENT_DB_NAME:?Set AGENT_DB_NAME in .env}
+    ports:
+      - "${AGENT_DB_PORT:?Set AGENT_DB_PORT in .env}:5432"
+    volumes:
+      - agent_pg_data:/var/lib/postgresql/data
+    networks:
+      default:
+        aliases:
+          - ${AGENT_DB_HOST:?Set AGENT_DB_HOST in .env}
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${AGENT_DB_USER:?Set AGENT_DB_USER in .env} -d ${AGENT_DB_NAME:?Set AGENT_DB_NAME in .env}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  crm_pg_data:
+  agent_pg_data:

@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, DateTime, Integer, Numeric, String, func
+from sqlalchemy import CheckConstraint, DateTime, Index, Integer, Numeric, String, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -21,6 +21,12 @@ class Product(Base):
     __table_args__ = (
         CheckConstraint("stock >= 0", name="ck_products_stock_non_negative"),
         CheckConstraint("price >= 0", name="ck_products_price_non_negative"),
+        Index(
+            "ix_products_name_trgm",
+            "name",
+            postgresql_using="gin",
+            postgresql_ops={"name": "gin_trgm_ops"},
+        ),
     )
 
 

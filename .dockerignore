@@ -29,6 +29,11 @@ htmlcov
 .idea
 .DS_Store
 
+# AI agent instructions
+AGENTS.md
+.clinerules
+.github/copilot-instructions.md
+
 # Documentation (not needed inside the runtime container)
 README.md
 TODO.md

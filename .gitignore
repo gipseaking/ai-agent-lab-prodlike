@@ -25,3 +25,7 @@ htmlcov/
 .vscode/
 .idea/
 .DS_Store
+
+# Local AI agent tool symlinks
+.clinerules
+.github/copilot-instructions.md
