@@ -1,43 +1,58 @@
 # TODO — `ai-agent-lab-prodlike` (v2 of `ai-agent-lab`)
 
 ## Phase 1: Infrastructure & Data Layer (Database-per-Service)
-- [ ] Set up monorepo structure: `crm_service/` and `agent_service/`
-- [ ] Update `docker-compose.yml` with two isolated PostgreSQL 16 (alpine) instances:
-  - `crm-db` (catalog & orders)
-  - `agent-db` (conversation sessions & messages)
-- [x] ~~Introduce **SQLAlchemy 2.0 (async)** declarative models:~~
+- [x] ~~Set up monorepo structure: `crm_service/` and `agent_service/`~~
+- [x] ~~Configure `docker-compose.yml` with two isolated PostgreSQL 16 (alpine) instances:~~
+  - ~~`crm-db` (catalog & orders)~~
+  - ~~`agent-db` (conversation sessions & messages)~~
+- [x] ~~Define **SQLAlchemy 2.0 (async)** declarative models:~~
   - ~~`crm_service`: `Product`, `Order`~~
   - ~~`agent_service`: `Session`, `Message` (`payload JSONB`, index on `(session_id, id)`)~~
-- [x] ~~Set up **Alembic** (async) independently in both `crm_service/` and `agent_service/` (replace manual `init_db.py`)~~
+- [x] ~~Set up **Alembic** (async) independently in both `crm_service/` and `agent_service/`~~
 - [x] ~~Create initial Alembic migrations:~~
   - ~~`crm_service`: enable `pg_trgm` and `fuzzystrmatch` extensions, create `products` and `orders`~~
   - ~~`agent_service`: create `sessions` and `messages`~~
-- [x] ~~Add idempotent `seed.py` for test catalog data (`Nike Air Max`, `Adidas Gazelle`, `Nike Running Hoodie`, `New Balance 574`)~~
-- [ ] Upgrade `search_products` SQL query with `pg_trgm` (`word_similarity`) + `levenshtein` (`fuzzystrmatch`) for sharper separation of short typos (`Nkie` vs `New Balance`)
+- [x] ~~Add idempotent `seed.py` for test catalog data (`Nike Air Max`, `Adidas Gazelle`, `Nike Running Hoodie`, `New Balance 574`, etc. — 20 items)~~
 - [x] ~~Verify clean startup from scratch in Docker (`alembic upgrade head` + `seed.py`)~~
 
 ## Phase 2: Standalone `crm-service` Microservice
-- [ ] Build `crm_service` FastAPI app (`Dockerfile`, `requirements.txt`, `app/main.py`, `app/schemas.py`, `app/db.py`)
-- [ ] Expose REST endpoints:
-  - `GET /health`
-  - `GET /products/{sku}`
-  - `GET /products/search` (`query` and `category` params)
-  - `POST /orders` (atomic stock check & decrement inside DB transaction, rollback if insufficient stock)
+- [ ] Build `crm_service` FastAPI app foundation (`Dockerfile`, `requirements.txt`, `app/db.py`, `app/schemas.py`, `app/repository.py`, `app/main.py`)
+- [ ] Implement async DB repository methods (`app/repository.py`):
+  - `search_products(query, category, limit)`: fuzzy SQL search using `pg_trgm` (`word_similarity`) + `fuzzystrmatch` (`levenshtein`) for short typos (`Nkie` vs `New Balance`)
+  - `get_product_by_sku(sku)`: exact lookup returning `Product | None`
+  - `list_products(category, in_stock_only, limit, offset)`: catalog browsing (useful for general questions like "what shoes do you have?")
+  - `create_order(sku, quantity, customer_note)`: atomic transaction with `SELECT ... FOR UPDATE`, stock check, decrement, rollback on insufficient stock
+  - `get_order_by_id(order_id)`: order status lookup (optional, for post-purchase questions)
+- [ ] Expose REST endpoints (`app/main.py`) with Pydantic DTO validation (`app/schemas.py`):
+  - `GET /health` (DB ping check)
+  - `GET /products` (optional `category`, `in_stock_only`, pagination)
+  - `GET /products/search` (`query`, optional `category`, `limit`)
+  - `GET /products/{sku}` (`404` if not found)
+  - `POST /orders` (`201 Created`, `404` unknown SKU, `409 Conflict` insufficient stock)
 - [ ] Add `crm-service` to `docker-compose.yml` with `healthcheck` and `depends_on: crm-db`
 - [ ] Verify `crm-service` endpoints independently via Swagger UI (`/docs`)
-- [ ] Refactor `CRMClient` in `agent_service`: switch from direct SQL to `httpx.AsyncClient` (`CRM_SERVICE_URL` from env, explicit timeouts, clean HTTP error handling)
 
-## Phase 3: Migrate Agent to PydanticAI & Persistent Memory
-- [ ] Implement async `SessionStore` in `agent_service` to load/save `sessions` and `messages` in `agent-db`
-- [ ] Migrate agent to **PydanticAI**:
+## Phase 3: `agent-service` (PydanticAI & Persistent Memory)
+- [ ] Implement async HTTP client `CRMClient` (`agent_service/app/crm_client.py`) using `httpx.AsyncClient` (`CRM_SERVICE_URL` from env, explicit timeouts, typed error mapping for `404`/`409`/`5xx`/timeouts):
+  - `search_products(query, category)`
+  - `get_product_price(sku)`
+  - `create_order(sku, quantity)`
+- [ ] Implement async `SessionStore` (`agent_service/app/session_store.py`) against `agent-db`:
+  - `get_or_create_session(session_id)`
+  - `load_history(session_id)` -> deserialized via `ModelMessagesTypeAdapter`
+  - `append_messages(session_id, messages)` -> persist full `ToolCallPart` / `ToolReturnPart` in `messages.payload` (`JSONB`)
+- [ ] Implement **PydanticAI** agent (`agent_service/app/agent.py`):
   - Type hints + docstrings as single source of truth with automatic argument validation
+  - Built-in retries for validation/tool errors
+  - Env-driven model swapping (switch LLM provider/model via `.env` without changing code)
   - Dependency Injection (`Deps` dataclass with `CRMClient` and `session_id`)
-  - `Structured Output` (`reply` text + `matched_products` + `called_tools`)
-  - Migrate tools: `get_product_price`, `search_products`, `create_order`
-  - Remove manual `MAX_STEPS` loop, `model_json_schema()`, `inspect.getdoc()`, and in-memory `SESSIONS`
-- [ ] Wire `ModelMessagesTypeAdapter` to persist full `message_history` (including `ToolCallPart` / `ToolReturnPart`) in `messages.payload` (`JSONB`)
-- [ ] Update `agent_service/app/main.py` (`/chat`, `/health`) and add `agent-service` to `docker-compose.yml`
-- [ ] Update `README.md` (architecture diagram, Database-per-Service rationale, env vars, setup instructions, example queries)
+  - `Structured Output` (`reply`, `matched_products`, `called_tools`)
+  - Register tools (`@agent.tool`): `get_product_price`, `search_products`, `create_order`
+- [ ] Build FastAPI app (`agent_service/app/main.py`):
+  - `GET /health` (service + `agent-db` ping)
+  - `POST /chat` (`session_id`, `message` -> loads history, runs agent, saves new messages, returns structured response)
+- [ ] Add `agent-service` to `docker-compose.yml` (`depends_on: agent-db, crm-service`) and verify end-to-end flow via Swagger UI (`/docs`)
+- [ ] Update `README.md` with final API endpoints, architecture flow, and example `/chat` requests
 
 ## Phase 4: Business Logic & Guardrails
 - [ ] Verify inventory checks and DB transaction rollback in `create_order` (`stock` never goes below zero)
@@ -65,4 +80,6 @@
 - [ ] Conversation history compression (prevent context window bloat)
 - [ ] Word-by-word response streaming (SSE)
 - [ ] Tracing / step-by-step agent logging and token usage tracking
-- [ ] Task queues & external integrations (payments, shipping, Telegram bot)
+- [ ] Visual workflow orchestration with **n8n** (connect `agent-service` and `crm-service` via webhooks/HTTP nodes for external automations)
+- [ ] **Telegram bot** integration (webhook/polling client forwarding messages to `agent-service /chat` with persistent `session_id`)
+- [ ] Task queues & external service integrations (payments, shipping notifications)
