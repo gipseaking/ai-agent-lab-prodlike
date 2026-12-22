@@ -5,16 +5,16 @@
 - [ ] Update `docker-compose.yml` with two isolated PostgreSQL 16 (alpine) instances:
   - `crm-db` (catalog & orders)
   - `agent-db` (conversation sessions & messages)
-- [ ] Introduce **SQLAlchemy 2.0 (async)** declarative models:
-  - `crm_service`: `Product`, `Order`
-  - `agent_service`: `Session`, `Message` (`payload JSONB`, index on `(session_id, id)`)
-- [ ] Set up **Alembic** (async) independently in both `crm_service/` and `agent_service/` (replace manual `init_db.py`)
-- [ ] Create initial Alembic migrations:
-  - `crm_service`: enable `pg_trgm` and `fuzzystrmatch` extensions, create `products` and `orders`
-  - `agent_service`: create `sessions` and `messages`
-- [ ] Add idempotent `seed.py` for test catalog data (`Nike Air Max`, `Adidas Gazelle`, `Nike Running Hoodie`, `New Balance 574`)
+- [x] ~~Introduce **SQLAlchemy 2.0 (async)** declarative models:~~
+  - ~~`crm_service`: `Product`, `Order`~~
+  - ~~`agent_service`: `Session`, `Message` (`payload JSONB`, index on `(session_id, id)`)~~
+- [x] ~~Set up **Alembic** (async) independently in both `crm_service/` and `agent_service/` (replace manual `init_db.py`)~~
+- [x] ~~Create initial Alembic migrations:~~
+  - ~~`crm_service`: enable `pg_trgm` and `fuzzystrmatch` extensions, create `products` and `orders`~~
+  - ~~`agent_service`: create `sessions` and `messages`~~
+- [x] ~~Add idempotent `seed.py` for test catalog data (`Nike Air Max`, `Adidas Gazelle`, `Nike Running Hoodie`, `New Balance 574`)~~
 - [ ] Upgrade `search_products` SQL query with `pg_trgm` (`word_similarity`) + `levenshtein` (`fuzzystrmatch`) for sharper separation of short typos (`Nkie` vs `New Balance`)
-- [ ] Verify clean startup from scratch in Docker (`alembic upgrade head` + `seed.py`)
+- [x] ~~Verify clean startup from scratch in Docker (`alembic upgrade head` + `seed.py`)~~
 
 ## Phase 2: Standalone `crm-service` Microservice
 - [ ] Build `crm_service` FastAPI app (`Dockerfile`, `requirements.txt`, `app/main.py`, `app/schemas.py`, `app/db.py`)
