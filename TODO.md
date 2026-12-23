@@ -17,12 +17,12 @@
 
 ## Phase 2: Standalone `crm-service` Microservice
 - [ ] Build `crm_service` FastAPI app foundation (`Dockerfile`, `requirements.txt`, `app/db.py`, `app/schemas.py`, `app/repository.py`, `app/main.py`)
-- [ ] Implement async DB repository methods (`app/repository.py`):
-  - `search_products(query, category, limit)`: fuzzy SQL search using `pg_trgm` (`word_similarity`) + `fuzzystrmatch` (`levenshtein`) for short typos (`Nkie` vs `New Balance`)
-  - `get_product_by_sku(sku)`: exact lookup returning `Product | None`
-  - `list_products(category, in_stock_only, limit, offset)`: catalog browsing (useful for general questions like "what shoes do you have?")
-  - `create_order(sku, quantity, customer_note)`: atomic transaction with `SELECT ... FOR UPDATE`, stock check, decrement, rollback on insufficient stock
-  - `get_order_by_id(order_id)`: order status lookup (optional, for post-purchase questions)
+- [x] ~~Implement async DB repository methods (`app/repository.py`):~~
+  - ~~`search_products(query, category, limit)`: fuzzy SQL search using `pg_trgm` (`word_similarity`) + `fuzzystrmatch` (`levenshtein`) for short typos (`Nkie` vs `New Balance`)~~
+  - ~~`get_product_by_sku(sku)`: exact lookup returning `Product | None`~~
+  - ~~`list_products(category, in_stock_only, limit, offset)`: catalog browsing (useful for general questions like "what shoes do you have?")~~
+  - ~~`create_order(sku, quantity, customer_name)`: atomic `UPDATE ... WHERE stock >= quantity` with rollback on insufficient stock~~
+  - ~~`get_order_by_id(order_id)`: order status lookup (optional, for post-purchase questions)~~
 - [ ] Expose REST endpoints (`app/main.py`) with Pydantic DTO validation (`app/schemas.py`):
   - `GET /health` (DB ping check)
   - `GET /products` (optional `category`, `in_stock_only`, pagination)
@@ -56,6 +56,7 @@
 
 ## Phase 4: Business Logic & Guardrails
 - [ ] Verify inventory checks and DB transaction rollback in `create_order` (`stock` never goes below zero)
+- [ ] Add a concurrency test for `create_order`: two parallel orders for the last unit (two sessions), exactly one succeeds, `stock` ends at 0 and never below
 - [ ] Add **Idempotency Key** support to `POST /orders` (prevent duplicate reservations on network retries)
 - [ ] Add **prompt injection protection** (guardrails against hallucinated discounts and bypassing store rules)
 - [ ] Define **Human-in-the-loop** escalation flow/stub for disputed or out-of-policy requests
