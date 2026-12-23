@@ -23,12 +23,10 @@
 ## Safety & Shell Rules
 - **Secrets:** Never read, `cat`, `echo`, modify, or commit `.env` or secrets. Source silently (`set -a; . ./.env; set +a`) only when a command needs env vars.
 - **Docker:** Always scope lifecycle commands with `docker compose`. Never run global destructive commands (`docker system prune`, `docker volume prune`, `docker ps -aq | docker rm`, etc.). Always ask before wiping volumes (`-v`), dropping DBs, or running `rm -rf`.
-- **Command formatting:** Don't chain commands on a single line with `&&` or `;`. Put every command on its own line inside one shell call (one approval). Avoid inline `python -c`, nested quotes, or dense regexes.
+- **Command formatting:** Don't chain commands on a single line with `&&` or `;`. Batch only read-only commands (`status`, `diff`, `log`, `ls`, `grep`) inside one shell call, one command per line. Commands that change state (`git add`, `git commit`, `docker compose`, `rm`, migrations, seeds) are batched only as one logical step: a single commit's `git add` and `git commit` go in one shell call, one per line. Any batched group of commands goes in one `run_commands` element, one command per line, never as separate array elements. Avoid inline `python -c`, nested quotes, or dense regexes.
 - **Temp files cleanup:** After verifying a task with temporary scripts (e.g., in `/tmp`), immediately run a cleanup command to delete them via the shell tool (for user approval) once they are no longer needed.
 
 ## Git & Repository
 - **Commits:** Use Conventional Commits format (`type(scope): short description` or `type: short description`) — e.g., `feat:`, `fix:`, `refactor:`, `docs:`, `chore:`, `test:`. Keep messages concise, imperative, and lowercase.
 - **Isolation:** Put documentation-only updates (`README.md`, `AGENTS.md`, `ROADMAP.md`) into separate `docs:` commits rather than mixing them with code changes.
-- **Commit handoff:** When changes are ready, reply in one message with both of the following:
-  1. Run `git add` / `git commit` commands, one per line, no `&&`.
-  2. A fenced code block for IDE commits listing the exact files to stage and the commit message, one block per commit.
+- **Commit handoff:** When running git commands, show the IDE commit block in the same message, before the commands. One block per commit, listing the exact files to stage and the commit message. Then run the `git add` / `git commit` commands, one per line, no `&&`. Never put two commits in one call.
