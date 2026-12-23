@@ -16,24 +16,25 @@
 - [x] ~~Verify clean startup from scratch in Docker (`alembic upgrade head` + `seed.py`)~~
 
 ## Phase 2: Standalone `crm-service` Microservice
-- [ ] Build `crm_service` FastAPI app foundation (`Dockerfile`, `requirements.txt`, `app/db.py`, `app/schemas.py`, `app/repository.py`, `app/main.py`)
+- [x] ~~Build `crm_service` FastAPI app foundation (`Dockerfile`, `requirements.txt`, `app/db.py`, `app/schemas.py`, `app/repository.py`, `app/main.py`)~~
 - [x] ~~Implement async DB repository methods (`app/repository.py`):~~
   - ~~`search_products(query, category, limit)`: fuzzy SQL search using `pg_trgm` (`word_similarity`) + `fuzzystrmatch` (`levenshtein`) for short typos (`Nkie` vs `New Balance`)~~
   - ~~`get_product_by_sku(sku)`: exact lookup returning `Product | None`~~
   - ~~`list_products(category, in_stock_only, limit, offset)`: catalog browsing (useful for general questions like "what shoes do you have?")~~
   - ~~`create_order(sku, quantity, customer_name)`: atomic `UPDATE ... WHERE stock >= quantity` with rollback on insufficient stock~~
   - ~~`get_order_by_id(order_id)`: order status lookup (optional, for post-purchase questions)~~
-- [ ] Expose REST endpoints (`app/main.py`) with Pydantic DTO validation (`app/schemas.py`):
-  - `GET /health` (DB ping check)
-  - `GET /products` (optional `category`, `in_stock_only`, pagination)
-  - `GET /products/search` (`query`, optional `category`, `limit`)
-  - `GET /products/{sku}` (`404` if not found)
-  - `POST /orders` (`201 Created`, `404` unknown SKU, `409 Conflict` insufficient stock)
-- [ ] Add `crm-service` to `docker-compose.yml` with `healthcheck` and `depends_on: crm-db`
-- [ ] Verify `crm-service` endpoints independently via Swagger UI (`/docs`)
+- [x] ~~Expose REST endpoints (`app/main.py`) with Pydantic DTO validation (`app/schemas.py`):~~
+  - ~~`GET /health` (DB ping check)~~
+  - ~~`GET /products` (optional `category`, `in_stock_only`, pagination)~~
+  - ~~`GET /products/search` (`query`, optional `category`, `limit`)~~
+  - ~~`GET /products/{sku}` (`404` if not found)~~
+  - ~~`POST /orders` (`201 Created`, `404` unknown SKU, `409 Conflict` insufficient stock)~~
+  - ~~`GET /orders/{order_id}` (`404` if not found)~~
+- [x] ~~Add `crm-service` to `docker-compose.yml` with `healthcheck` and `depends_on: crm-db`~~
+- [x] ~~Verify `crm-service` endpoints independently via Swagger UI (`/docs`)~~
 
 ## Phase 3: `agent-service` (PydanticAI & Persistent Memory)
-- [ ] Implement async HTTP client `CRMClient` (`agent_service/app/crm_client.py`) using `httpx.AsyncClient` (`CRM_SERVICE_URL` from env, explicit timeouts, typed error mapping for `404`/`409`/`5xx`/timeouts):
+- [ ] Implement async HTTP client `CRMClient` (`agent_service/app/crm_client.py`) using `httpx.AsyncClient` (base URL built from `CRM_SERVICE_HOST` + `CRM_SERVICE_PORT` env vars, explicit timeouts, typed error mapping for `404`/`409`/`5xx`/timeouts):
   - `search_products(query, category)`
   - `get_product_price(sku)`
   - `create_order(sku, quantity)`
@@ -84,4 +85,6 @@
 - [ ] Visual workflow orchestration with **n8n** (connect `agent-service` and `crm-service` via webhooks/HTTP nodes for external automations)
 - [ ] **Telegram bot** integration (webhook/polling client forwarding messages to `agent-service /chat` with persistent `session_id`)
 - [ ] Task queues & external service integrations (payments, shipping notifications)
+- [ ] Bake Alembic migrations into the `crm-service` image (run as an init step in Compose instead of from the host; `seed.py` stays test-only and out of the image)
+
 - [ ] Create a reusable **Copier** project template based on the finished repo (parameterize service names, DB ports, and env vars; include boilerplate stubs, `.jinja` configs, and static files)
