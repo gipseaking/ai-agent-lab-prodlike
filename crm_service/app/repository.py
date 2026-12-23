@@ -1,7 +1,15 @@
-from sqlalchemy import ColumnElement, exists, func, literal, or_, select
+from sqlalchemy import ColumnElement, exists, func, literal, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Product
+from app.models import Order, Product
+
+
+class ProductNotFoundError(Exception):
+    pass
+
+
+class InsufficientStockError(Exception):
+    pass
 
 WORD_SIMILARITY_THRESHOLD = 0.4
 MAX_TYPO_DISTANCE = 2
@@ -49,3 +57,59 @@ async def search_products(
     stmt = stmt.order_by(similarity.desc(), Product.sku).limit(limit)
     result = await session.execute(stmt)
     return list(result.scalars().all())
+
+
+async def list_products(
+    session: AsyncSession,
+    category: str | None = None,
+    in_stock_only: bool = False,
+    limit: int = 10,
+    offset: int = 0,
+) -> list[Product]:
+    stmt = select(Product)
+    if category is not None:
+        stmt = stmt.where(Product.category == category)
+    if in_stock_only:
+        stmt = stmt.where(Product.stock > 0)
+    stmt = stmt.order_by(Product.sku).limit(limit).offset(offset)
+    result = await session.execute(stmt)
+    return list(result.scalars().all())
+
+
+async def create_order(
+    session: AsyncSession,
+    sku: str,
+    quantity: int,
+    customer_name: str,
+) -> Order:
+    # Atomic check-and-decrement: the row lock taken by UPDATE serializes concurrent orders.
+    reserved = await session.execute(
+        update(Product)
+        .where(Product.sku == sku, Product.stock >= quantity)
+        .values(stock=Product.stock - quantity)
+        .returning(Product.price)
+    )
+    row = reserved.first()
+    if row is None:
+        # No row updated: either the SKU does not exist or stock is too low.
+        if await get_product_by_sku(session, sku) is None:
+            raise ProductNotFoundError(sku)
+        raise InsufficientStockError(sku)
+
+    order = Order(
+        sku=sku,
+        quantity=quantity,
+        customer_name=customer_name,
+        total_price=row.price * quantity,
+        status="reserved",
+    )
+    session.add(order)
+    # flush assigns order.id inside the same transaction; commit is the caller's job.
+    await session.flush()
+    return order
+
+
+async def get_order_by_id(session: AsyncSession, order_id: int) -> Order | None:
+    stmt = select(Order).where(Order.id == order_id)
+    result = await session.execute(stmt)
+    return result.scalar_one_or_none()
