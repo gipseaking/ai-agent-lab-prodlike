@@ -17,10 +17,18 @@
 ## Communication & Workflow
 - Always reply in **Russian**, keeping technical terms, commands, paths, and identifiers in **English**.
 - Be concise and direct. Present **one topic or step at a time**—never dump errors, fixes, and a full plan in one message.
-- **Explain & act in one turn:** Briefly explain *what* and *why* (including gotchas like container vs. `localhost` networking), then immediately propose the file edit or command tool call so the IDE approval prompt serves as confirmation. Only ask in chat first for architectural or destructive changes.
+- **Explain & act in one turn:** Briefly explain *what* and *why* (including gotchas), then immediately propose the file edit or command tool call so the IDE approval prompt serves as confirmation. Only ask in chat first for architectural or destructive changes.
 - At the end of each message, propose the next step and wait for confirmation before moving to the next task.
 
 ## Safety & Shell Rules
 - **Secrets:** Never read, `cat`, `echo`, modify, or commit `.env` or secrets. Source silently (`set -a; . ./.env; set +a`) only when a command needs env vars.
 - **Docker:** Always scope lifecycle commands with `docker compose`. Never run global destructive commands (`docker system prune`, `docker volume prune`, `docker ps -aq | docker rm`, etc.). Always ask before wiping volumes (`-v`), dropping DBs, or running `rm -rf`.
-- **Command formatting:** Keep related commands inside one shell call (one approval), one command per line. Put brief `#` comments *above* commands or blocks—never between lines joined by `\`. Prefer plain newlines (or `set -e` at the top) over `&& \`. Avoid deeply nested quotes, inline `python -c`, or dense regexes.
+- **Command formatting:** Don't chain commands on a single line with `&&` or `;`. Put every command on its own line inside one shell call (one approval). Avoid inline `python -c`, nested quotes, or dense regexes.
+- **Temp files cleanup:** After verifying a task with temporary scripts (e.g., in `/tmp`), immediately run a cleanup command to delete them via the shell tool (for user approval) once they are no longer needed.
+
+## Git & Repository
+- **Commits:** Use Conventional Commits format (`type(scope): short description` or `type: short description`) — e.g., `feat:`, `fix:`, `refactor:`, `docs:`, `chore:`, `test:`. Keep messages concise, imperative, and lowercase.
+- **Isolation:** Put documentation-only updates (`README.md`, `AGENTS.md`, `ROADMAP.md`) into separate `docs:` commits rather than mixing them with code changes.
+- **Commit handoff:** When changes are ready, reply in one message with both of the following:
+  1. Run `git add` / `git commit` commands, one per line, no `&&`.
+  2. A fenced code block for IDE commits listing the exact files to stage and the commit message, one block per commit.
