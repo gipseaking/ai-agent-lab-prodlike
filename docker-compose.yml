@@ -49,6 +49,52 @@ services:
       timeout: 5s
       retries: 5
 
+  crm-service:
+    build:
+      context: .
+      dockerfile: crm_service/Dockerfile
+    restart: unless-stopped
+    environment:
+      CRM_DB_USER: ${CRM_DB_USER:?Set CRM_DB_USER in .env}
+      CRM_DB_PASSWORD: ${CRM_DB_PASSWORD:?Set CRM_DB_PASSWORD in .env}
+      CRM_DB_NAME: ${CRM_DB_NAME:?Set CRM_DB_NAME in .env}
+      CRM_DB_HOST: ${CRM_DB_HOST:?Set CRM_DB_HOST in .env}
+      # Inside the network, Postgres listens on 5432; CRM_DB_PORT is only the host-side mapping.
+      CRM_DB_PORT: 5432
+    # One port for everything: published on the host, listened on inside the container,
+    # and used in CRM_SERVICE_URL = http://CRM_SERVICE_HOST:CRM_SERVICE_PORT.
+    command:
+      [
+        "uvicorn",
+        "app.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "${CRM_SERVICE_PORT:?Set CRM_SERVICE_PORT in .env}",
+      ]
+    ports:
+      - "${CRM_SERVICE_PORT:?Set CRM_SERVICE_PORT in .env}:${CRM_SERVICE_PORT:?Set CRM_SERVICE_PORT in .env}"
+    networks:
+      default:
+        aliases:
+          - ${CRM_SERVICE_HOST:?Set CRM_SERVICE_HOST in .env}
+    depends_on:
+      crm-db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:${CRM_SERVICE_PORT:?Set CRM_SERVICE_PORT in .env}/health', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+
 volumes:
   crm_pg_data:
   agent_pg_data:

@@ -16,8 +16,13 @@ MAX_TYPO_DISTANCE = 2
 MIN_TYPO_QUERY_LENGTH = 4
 
 
+def normalize_sku(sku: str) -> str:
+    # SKUs are stored uppercase (see seed.py), so every lookup and insert normalizes the same way.
+    return sku.strip().upper()
+
+
 async def get_product_by_sku(session: AsyncSession, sku: str) -> Product | None:
-    stmt = select(Product).where(Product.sku == sku)
+    stmt = select(Product).where(Product.sku == normalize_sku(sku))
     result = await session.execute(stmt)
     return result.scalar_one_or_none()
 
@@ -82,6 +87,7 @@ async def create_order(
     quantity: int,
     customer_name: str,
 ) -> Order:
+    sku = normalize_sku(sku)
     # Atomic check-and-decrement: the row lock taken by UPDATE serializes concurrent orders.
     reserved = await session.execute(
         update(Product)
