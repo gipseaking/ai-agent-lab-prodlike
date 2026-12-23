@@ -104,13 +104,13 @@ async def create_order(payload: OrderCreateRequest, session: SessionDep) -> Orde
         await session.rollback()
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Product {payload.sku} not found",
+            detail=f"Product {repository.normalize_sku(payload.sku)} not found",
         ) from exc
     except InsufficientStockError as exc:
         await session.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Insufficient stock for {payload.sku}",
+            detail=f"Insufficient stock for {repository.normalize_sku(payload.sku)}",
         ) from exc
 
     await session.commit()
