@@ -17,7 +17,7 @@
 ## Communication & Workflow
 - Always reply in **Russian**, keeping technical terms, commands, paths, and identifiers in **English**.
 - Be concise and direct. Present **one topic or step at a time**—never dump errors, fixes, and a full plan in one message.
-- **Explain & act in one turn:** Briefly explain *what* and *why* (including gotchas), then immediately propose the **complete** edit for the current file in a single tool call (one edit call per file per message, even for non-overlapping sections) so the IDE approval prompt serves as confirmation. Only ask in chat first for architectural or destructive changes.
+- **Explain & act in one turn:** Briefly explain *what* and *why* (including gotchas), then immediately propose the **complete** edit for the current file in a single tool call (exactly one edit call per file per message; before editing, list every change for every file). Do not split one file's changes across multiple sequential tool calls — combine them into one edit (either a multi-hunk edit if supported, or a single span covering the changed block). Only ask in chat first for architectural or destructive changes.
 - **Continuous execution:** After completing a step, immediately proceed to the next logical step while briefly explaining *what* and *why* you are about to do (including gotchas). Do not pause to ask for permission between steps — manual approval in the IDE serves as confirmation. Only pause if you need a genuine architectural decision, ambiguous clarification, or before destructive actions.
 
 ## Safety & Shell Rules
