@@ -18,13 +18,21 @@
 - Always reply in **Russian**, keeping technical terms, commands, paths, and identifiers in **English**.
 - Be concise and direct. Present **one topic or step at a time**—never dump errors, fixes, and a full plan in one message.
 - **Explain & act in one turn:** Briefly explain *what* and *why* (including gotchas), then immediately propose the **complete** edit for the current file in a single tool call (one edit call per file per message, even for non-overlapping sections) so the IDE approval prompt serves as confirmation. Only ask in chat first for architectural or destructive changes.
-- At the end of each message, propose the next step and wait for confirmation before moving to the next task.
+- **Continuous execution:** After completing a step, immediately proceed to the next logical step while briefly explaining *what* and *why* you are about to do (including gotchas). Do not pause to ask for permission between steps — manual approval in the IDE serves as confirmation. Only pause if you need a genuine architectural decision, ambiguous clarification, or before destructive actions.
 
 ## Safety & Shell Rules
 - **Secrets:** Never read, `cat`, `echo`, modify, or commit `.env` or secrets. Source silently (`set -a; . ./.env; set +a`) only when a command needs env vars.
 - **Docker:** Always scope lifecycle commands with `docker compose`. Never run global destructive commands (`docker system prune`, `docker volume prune`, `docker ps -aq | docker rm`, etc.). Always ask before wiping volumes (`-v`), dropping DBs, or running `rm -rf`.
-- **Command formatting:** Never chain commands with `&&` or `;`. Batch read-only commands (e.g., `status`, `diff`, `log`, `ls`, `grep`) in one shell call, one per line. For state-changing commands, allow at most one logical step per call (e.g., one `git add` + `git commit` pair). Any batched group of commands goes in one `run_commands` element, one command per line, never as separate array elements. Avoid inline `python -c`, nested quotes, or dense regexes.
+- **Command formatting (`run_commands`):**
+  - **Batching:** put every command of one batch into a **single** `commands` array element, one command per line (newline-separated). Never create one array element per command.
+  - **No chaining:** never join commands with `&&` or `;`, not even inside one element.
+  - **Read-only batches:** put read-only commands (e.g., `status`, `diff`, `log`, `ls`, `grep`, `ps`, `logs`, `curl`) into one `commands` element, one command per line, as described in **Batching** above.
+  - **State-changing commands:** allow at most one logical step per call (e.g., one `git add` + `git commit` pair).
+  - **No inline scripts:** avoid `python -c`, nested quotes, or dense regexes. For checks inside containers use `printenv`, `grep`, or `docker compose logs`.
+  - **Example, correct:** one element containing `docker compose ... ps crm-service` and `docker compose ... logs --tail 30 crm-service` on separate lines.
+  - **Example, incorrect:** the same two commands as two separate array elements.
 - **Temp files cleanup:** After verifying a task with temporary scripts (e.g., in `/tmp`), immediately run a cleanup command to delete them via the shell tool (for user approval) once they are no longer needed.
+- **No redundant syntax checks:** Do not run `python -m py_compile` if you plan to execute or import that file to verify the edit. Only use `py_compile` when you are not going to run the code at all.
 
 ## Git & Repository
 - **Commits:** Use Conventional Commits format (`type(scope): short description` or `type: short description`) — e.g., `feat:`, `fix:`, `refactor:`, `docs:`, `chore:`, `test:`. Keep messages concise, imperative, and lowercase.
