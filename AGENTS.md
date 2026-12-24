@@ -37,5 +37,5 @@
 ## Git & Repository
 - **Commits:** Use Conventional Commits format (`type(scope): short description` or `type: short description`) — e.g., `feat:`, `fix:`, `refactor:`, `docs:`, `chore:`, `test:`. Keep messages concise, imperative, and lowercase.
 - **Isolation:** Put documentation-only updates (`README.md`, `AGENTS.md`, `ROADMAP.md`) into separate `docs:` commits rather than mixing them with code changes.
-- **Commit handoff:** When running git commands, show the IDE commit block in the same message, before the commands. One block per commit, listing the exact files to stage and the commit message. Then run the `git add` / `git commit` commands, one per line, no `&&`. Never put two commits in one call.
+- **Commit handoff:** When running git commands, show the IDE commit block in the same message, before the commands. One block per commit, listing the exact files to stage and the commit message. Then run the `git add` / `git commit` commands, one per line, no `&&`. Never put two commits in one call. The `git add` and `git commit` of one commit always go together in one `run_commands` call, never in separate calls.
 - **History safety:** Never run history-rewriting commands (`git reset`, `git commit --amend`, `git rebase`) without explicit approval.
