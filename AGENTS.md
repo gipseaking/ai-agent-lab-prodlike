@@ -24,9 +24,9 @@
 - **Secrets:** Never read, `cat`, `echo`, modify, or commit `.env` or secrets. Source silently (`set -a; . ./.env; set +a`) only when a command needs env vars.
 - **Docker:** Always scope lifecycle commands with `docker compose`. Never run global destructive commands (`docker system prune`, `docker volume prune`, `docker ps -aq | docker rm`, etc.). Always ask before wiping volumes (`-v`), dropping DBs, or running `rm -rf`.
 - **Command formatting (`run_commands`):**
-  - **Batching:** put every command of one batch into a **single** `commands` array element, one command per line (newline-separated). Never create one array element per command.
+  - **Batching (mandatory, no exceptions):** the `commands` array of a `run_commands` call must contain exactly **one** string. If a batch has more than one command, put all of them into that single string, one command per line (newline-separated). Never create one array element per command.
   - **No chaining:** never join commands with `&&` or `;`, not even inside one element.
-  - **Read-only batches:** put read-only commands (e.g., `status`, `diff`, `log`, `ls`, `grep`, `ps`, `logs`, `curl`) into one `commands` element, one command per line, as described in **Batching** above.
+  - **Read-only batches:** put read-only commands (e.g., `status`, `diff`, `log`, `ls`, `grep`, `ps`, `logs`, `curl`) into the single `commands` element described in **Batching** above. Independence of the commands is not a reason to split them.
   - **State-changing commands:** allow at most one logical step per call (e.g., one `git add` + `git commit` pair).
   - **No inline scripts:** avoid `python -c`, nested quotes, or dense regexes. For checks inside containers use `printenv`, `grep`, or `docker compose logs`.
   - **Example, correct:** one element containing `docker compose ... ps crm-service` and `docker compose ... logs --tail 30 crm-service` on separate lines.
