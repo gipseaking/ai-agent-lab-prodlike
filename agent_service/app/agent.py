@@ -65,7 +65,7 @@ async def get_product_price(ctx: RunContext[AgentDeps], sku: str) -> Decimal:
     """Return the current price of a product by its exact SKU.
 
     Args:
-        sku: Exact product SKU, e.g. "NKE-AM-001". Use search_products first if the exact SKU is unknown.
+        sku: Exact product SKU, e.g. "NKE-001". Use search_products first if the exact SKU is unknown.
 
     The returned Decimal is the current authoritative price to cite in the reply.
     """
@@ -98,6 +98,10 @@ async def create_order(
         raise ModelRetry(
             f"Not enough stock for {quantity} pcs of {sku!r}. Tell the customer and offer a smaller quantity; do not retry the same order."
         ) from exc
+
+
+# Names of our business tools. PydanticAI adds an internal output tool ("final_result") that is not one of them.
+TOOL_NAMES: frozenset[str] = frozenset({"search_products", "get_product_price", "create_order"})
 
 
 def build_agent() -> Agent[AgentDeps, AgentReply]:

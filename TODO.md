@@ -88,3 +88,4 @@
 - [ ] Bake Alembic migrations into the `crm-service` image (run as an init step in Compose instead of from the host; `seed.py` stays test-only and out of the image)
 - [ ] `crm_client`: include CRM response `detail` in `_raise_for_status` error messages (4xx/5xx) and wrap `response.json()` decode errors in `CRMError`.
 - [ ] Create a reusable **Copier** project template based on the finished repo (parameterize service names, DB ports, and env vars; include boilerplate stubs, `.jinja` configs, and static files)
+`- [ ] Prevent concurrent /chat requests for the same session_id from racing on history (e.g. per-session PostgreSQL advisory lock returning 409 Conflict)`
