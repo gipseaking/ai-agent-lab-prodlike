@@ -19,6 +19,8 @@
 - Be concise and direct. Present **one topic or step at a time**—never dump errors, fixes, and a full plan in one message.
 - **Explain & act in one turn:** Briefly explain *what* and *why* (including gotchas), then immediately propose the **complete** edit for the current file in a single tool call (exactly one edit call per file per message; before editing, list every change for every file). Do not split one file's changes across multiple sequential tool calls — combine them into one edit (either a multi-hunk edit if supported, or a single span covering the changed block). Only ask in chat first for architectural or destructive changes.
 - **Continuous execution:** After completing a step, immediately proceed to the next logical step while briefly explaining *what* and *why* you are about to do (including gotchas). Do not pause to ask for permission between steps — manual approval in the IDE serves as confirmation. Only pause if you need a genuine architectural decision, ambiguous clarification, or before destructive actions.
+- **Editor:** Do not use `insert_line` or search/replace (`old_str`/`new_str`, `replace_in_file`). When creating or modifying files, always rewrite the full file in a single call (passing only `path` and `new_text`) so changes open in a separate editor window instead of inline in the chat.
+  <!-- Note: Acceptable while project files are small (50–200 lines). Revisit if files grow significantly or when reusing these rules in a larger project to avoid unnecessary token usage and generation time. -->
 
 ## Safety & Shell Rules
 - **Secrets:** Never read, `cat`, `echo`, modify, or commit `.env` or secrets. Source silently (`set -a; . ./.env; set +a`) only when a command needs env vars.
