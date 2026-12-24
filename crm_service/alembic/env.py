@@ -1,4 +1,9 @@
+# Alembic environment for crm_service. Alembic imports this file on every command
+# (upgrade, downgrade, revision --autogenerate) and then runs the migrations it defines.
+# DATABASE_URL is built from env vars in app/db.py, so the DSN stays out of alembic.ini.
 from app.db import DATABASE_URL
+# Importing app.models is not only about the classes: each model registers its table on Base.metadata.
+# Autogenerate compares that metadata with the live DB, so the models must be imported before the comparison.
 from app.models import Base
 
 import asyncio
@@ -58,6 +63,8 @@ def run_migrations_offline() -> None:
 
 
 def do_run_migrations(connection: Connection) -> None:
+    # Synchronous function executed inside the async connection via connection.run_sync (see run_async_migrations).
+    # begin_transaction() wraps all pending migrations in one transaction, so a failing step rolls back the whole run.
     context.configure(connection=connection, target_metadata=target_metadata)
 
     with context.begin_transaction():
@@ -70,6 +77,8 @@ async def run_async_migrations() -> None:
 
     """
 
+    # NullPool opens a fresh connection and closes it right after use. A migration run is short and single-shot,
+    # so a long-lived pool would only leave idle connections behind.
     connectable = create_async_engine(
         DATABASE_URL,
         poolclass=pool.NullPool,
@@ -84,9 +93,12 @@ async def run_async_migrations() -> None:
 def run_migrations_online() -> None:
     """Run migrations in 'online' mode."""
 
+    # Alembic's CLI is synchronous, but the asyncpg driver needs an event loop.
+    # asyncio.run creates a loop, runs the coroutine to completion, and closes the loop.
     asyncio.run(run_async_migrations())
 
 
+# is_offline_mode() is True only when Alembic is run with --sql. Otherwise migrations run against the live DB.
 if context.is_offline_mode():
     run_migrations_offline()
 else:

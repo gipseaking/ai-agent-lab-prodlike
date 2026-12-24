@@ -1,3 +1,5 @@
+# Idempotent seed for the test catalog. Run it after `alembic upgrade head` so the tables exist.
+# Safe to run many times: existing SKUs are skipped, so the script never duplicates rows.
 import asyncio
 from decimal import Decimal
 
@@ -6,6 +8,8 @@ from sqlalchemy.dialects.postgresql import insert
 from app.db import AsyncSessionLocal, engine
 from app.models import Product
 
+# Prices are Decimal, not float literals such as 129.99. Same money rule as in models.py:
+# a float is rounded in binary before it reaches Numeric(10, 2), while Decimal keeps the exact value.
 SEED_PRODUCTS: list[dict[str, object]] = [
     {"sku": "NKE-001", "name": "Nike Air Max", "category": "shoes", "price": Decimal("129.99"), "stock": 15},
     {"sku": "ADS-001", "name": "Adidas Gazelle", "category": "shoes", "price": Decimal("109.00"), "stock": 10},
@@ -32,11 +36,18 @@ SEED_PRODUCTS: list[dict[str, object]] = [
 
 async def seed() -> None:
     async with AsyncSessionLocal() as session:
+        # The dialect-specific insert (postgresql.insert) is required for on_conflict_do_nothing.
+        # Passing a list to .values() builds one multi-row INSERT, not one round trip per product.
+        # ON CONFLICT (sku) DO NOTHING lets Postgres skip rows whose SKU already exists, which makes the script idempotent.
+        # Gotcha: editing a product in SEED_PRODUCTS does NOT update a row that already exists in the DB.
         stmt = insert(Product).values(SEED_PRODUCTS).on_conflict_do_nothing(index_elements=["sku"])
         await session.execute(stmt)
+        # The session does not autocommit, so the INSERT is persisted only by this explicit commit.
         await session.commit()
+    # Close the pooled connections before asyncio.run ends the event loop, so nothing is left open.
     await engine.dispose()
 
 
+# Runs only when the file is executed directly (python seed.py), not when it is imported.
 if __name__ == "__main__":
     asyncio.run(seed())
