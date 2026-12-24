@@ -16,6 +16,7 @@ from app.crm_client import (
 )
 
 # Categories are fixed in the crm-service seed data (crm_service/seed.py).
+# A Literal turns them into a JSON-schema enum, so the model cannot send "shoe" and get silent empty results.
 ProductCategory = Literal["shoes", "apparel", "accessories"]
 
 
@@ -27,7 +28,7 @@ class AgentDeps:
 
 
 class AgentReply(BaseModel):
-    # Structured output: the API returns this model instead of free text.
+    # Structured output: PydanticAI validates the model's answer against this schema and retries on mismatch.
     reply: str = Field(description="Answer to the customer, in the customer's language.")
     matched_products: list[str] = Field(
         default_factory=list,
@@ -35,6 +36,7 @@ class AgentReply(BaseModel):
     )
 
 
+# The prompt only steers the model. Hard guarantees (stock, duplicate orders) are enforced by crm-service, never by this text.
 SYSTEM_PROMPT = (
     "You are the sales assistant of a shoe store. "
     "Use the tools to look up products, prices, and to place orders. "
@@ -58,6 +60,7 @@ async def search_products(
 
     If you are unsure of the category, omit it. If a search with `category` returns no results, retry without `category`.
     """
+    # A wrong guessed category would hide valid products, so the model is told it can drop the filter.
     return await ctx.deps.crm.search_products(query, category=category)
 
 
@@ -72,7 +75,8 @@ async def get_product_price(ctx: RunContext[AgentDeps], sku: str) -> Decimal:
     try:
         return await ctx.deps.crm.get_product_price(sku)
     except CRMNotFoundError as exc:
-        # ModelRetry sends the message back to the model, which can then search for the right SKU.
+        # ModelRetry is not shown to the customer: it is sent back to the LLM as a tool error,
+        # so the model can correct the SKU on its next step instead of the whole request failing.
         raise ModelRetry(f"No product with SKU {sku!r}. Use search_products to find the correct SKU.") from exc
 
 
@@ -113,6 +117,7 @@ def build_agent() -> Agent[AgentDeps, AgentReply]:
         output_type=AgentReply,
         system_prompt=SYSTEM_PROMPT,
         # Separate retry budgets: tool errors (wrong SKU) and output validation errors.
+        # Both are bounded, so a confused model cannot loop forever and burn tokens.
         retries={"tools": 2, "output": 2},
     )
     agent.tool(search_products)
@@ -124,4 +129,6 @@ def build_agent() -> Agent[AgentDeps, AgentReply]:
 @lru_cache(maxsize=1)
 def get_agent() -> Agent[AgentDeps, AgentReply]:
     # One agent per process: built on first use, then reused by every request.
+    # The Agent holds only configuration, no per-request state (that lives in AgentDeps), so sharing it is safe.
     return build_agent()
+

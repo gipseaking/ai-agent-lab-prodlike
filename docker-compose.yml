@@ -110,6 +110,7 @@ services:
       CRM_SERVICE_PORT: ${CRM_SERVICE_PORT:?Set CRM_SERVICE_PORT in .env}
       # PydanticAI model string "provider:model_name"; the matching API key is read by the provider SDK.
       AGENT_MODEL: ${AGENT_MODEL:?Set AGENT_MODEL in .env}
+      # Optional: each provider SDK reads its own key by name, so an unused key can stay empty.
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     command:
@@ -128,6 +129,7 @@ services:
         condition: service_healthy
       crm-service:
         condition: service_healthy
+    # python-slim has no curl, so the probe uses the stdlib. urlopen raises on non-2xx, which marks the container unhealthy.
     healthcheck:
       test:
         [
@@ -139,6 +141,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+      # start_period: failures during the first 10 s do not count toward "unhealthy",
+      # so a slow first boot (agent build, DB connect) does not get the container marked failed.
       start_period: 10s
 
 

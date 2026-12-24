@@ -4,6 +4,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import Order, Product
 
 
+# Domain errors carry no HTTP meaning: the repository raises them, and main.py maps them to 404/409.
+# This keeps the data layer reusable (e.g. by agent_service through a future adapter).
 class ProductNotFoundError(Exception):
     pass
 
@@ -11,8 +13,12 @@ class ProductNotFoundError(Exception):
 class InsufficientStockError(Exception):
     pass
 
+# Thresholds for fuzzy search. Tune them with real queries, not in isolation.
+# word_similarity is in [0, 1]; 0.4 accepts a query that matches a whole word-extent of the name.
 WORD_SIMILARITY_THRESHOLD = 0.4
+# Levenshtein distance: 2 means up to two edits (insert, delete, substitute) for a typo like "Nkie".
 MAX_TYPO_DISTANCE = 2
+# Distance 2 on a 2-3 letter query matches almost any short word, so typo checks start at 4 chars.
 MIN_TYPO_QUERY_LENGTH = 4
 
 
@@ -33,10 +39,14 @@ def _fuzzy_name_match(lowered: str, similarity: ColumnElement[float]) -> ColumnE
     # SKU match: the query is a substring of the article code.
     conditions: list[ColumnElement[bool]] = [
         similarity >= WORD_SIMILARITY_THRESHOLD,
+        # ILIKE with %...% is a substring scan: it cannot use the B-tree index on sku.
+        # Acceptable for a 20-row catalog; at scale this needs a trigram index on sku.
         Product.sku.ilike(f"%{lowered}%"),
     ]
     # Short queries (e.g. "nb") match too many words within distance 2, so typos are checked only for longer ones.
     if len(lowered) >= MIN_TYPO_QUERY_LENGTH:
+        # regexp_split_to_table is a set-returning function: it yields one row per name word.
+        # table_valued + render_derived turn it into a derived table the correlated EXISTS can scan.
         name_words = func.regexp_split_to_table(func.lower(Product.name), r"\s+").table_valued("word").render_derived()
         conditions.append(
             exists(
@@ -59,6 +69,7 @@ async def search_products(
     stmt = select(Product).where(_fuzzy_name_match(lowered, similarity))
     if category is not None:
         stmt = stmt.where(Product.category == category)
+    # Best match first; sku is a stable tie-breaker so equal scores keep the same order between calls.
     stmt = stmt.order_by(similarity.desc(), Product.sku).limit(limit)
     result = await session.execute(stmt)
     return list(result.scalars().all())
@@ -76,6 +87,8 @@ async def list_products(
         stmt = stmt.where(Product.category == category)
     if in_stock_only:
         stmt = stmt.where(Product.stock > 0)
+    # OFFSET pagination rescans skipped rows; fine for a small catalog, keyset pagination scales better.
+    # Ordering by a unique column (sku) is required, otherwise pages can overlap or skip rows.
     stmt = stmt.order_by(Product.sku).limit(limit).offset(offset)
     result = await session.execute(stmt)
     return list(result.scalars().all())
@@ -106,6 +119,7 @@ async def create_order(
         sku=sku,
         quantity=quantity,
         customer_name=customer_name,
+        # The price is read from the same UPDATE, so the total matches the price at reservation time.
         total_price=row.price * quantity,
         status="reserved",
     )
@@ -116,6 +130,7 @@ async def create_order(
 
 
 async def get_order_by_id(session: AsyncSession, order_id: int) -> Order | None:
+    # Primary-key lookup: the query returns at most one row, so scalar_one_or_none is safe.
     stmt = select(Order).where(Order.id == order_id)
     result = await session.execute(stmt)
     return result.scalar_one_or_none()

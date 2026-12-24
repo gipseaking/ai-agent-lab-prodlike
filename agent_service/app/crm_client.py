@@ -45,7 +45,8 @@ class CRMProduct(BaseModel):
 
 
 class CRMOrder(BaseModel):
-    # Mirrors crm-service OrderResponse.
+    # Mirrors crm-service OrderResponse. Field names must match the JSON keys exactly, because
+    # model_validate maps them by name; a renamed key here would fail validation at runtime.
     model_config = ConfigDict(frozen=True)
 
     id: int
@@ -77,6 +78,7 @@ class CRMClient:
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         # transport is injectable so tests can use httpx.MockTransport without a running CRM.
+        # AsyncClient keeps a connection pool, so one CRMClient should live for the whole process, not per request.
         self._http = httpx.AsyncClient(
             base_url=base_url,
             timeout=timeout,
@@ -85,6 +87,7 @@ class CRMClient:
 
     @classmethod
     def from_env(cls, *, transport: httpx.AsyncBaseTransport | None = None) -> Self:
+        # Env is read here (called from lifespan), not at import, so tests can set CRM_SERVICE_* before building the client.
         return cls(build_crm_base_url(), transport=transport)
 
     async def aclose(self) -> None:
@@ -108,6 +111,7 @@ class CRMClient:
         category: str | None = None,
         limit: int = 10,
     ) -> list[CRMProduct]:
+        # category is sent only when set: an empty ?category= makes crm-service filter on "" and return nothing.
         params: dict[str, str | int] = {"query": query, "limit": limit}
         if category is not None:
             params["category"] = category
@@ -115,11 +119,12 @@ class CRMClient:
         return [CRMProduct.model_validate(item) for item in data]
 
     async def get_product_price(self, sku: str) -> Decimal:
-        # quote() keeps reserved characters in the SKU from changing the URL path.
+        # quote() keeps reserved characters in the SKU from changing the URL path (e.g. "/" or "?" in user input).
         data = await self._request("GET", f"/products/{quote(sku, safe='')}")
         return CRMProduct.model_validate(data).price
 
     async def create_order(self, sku: str, quantity: int, customer_name: str) -> CRMOrder:
+        # No automatic retry here: POST /orders is not idempotent yet, so a retry after a timeout could reserve stock twice. Phase 4 adds an Idempotency-Key.
         payload = {"sku": sku, "quantity": quantity, "customer_name": customer_name}
         data = await self._request("POST", "/orders", json=payload)
         return CRMOrder.model_validate(data)
@@ -133,6 +138,7 @@ class CRMClient:
         except httpx.TransportError as exc:
             raise CRMUnavailableError(f"CRM {method} {path} is unreachable") from exc
         self._raise_for_status(response, method, path)
+        # A non-JSON body makes response.json() raise ValueError; it is not wrapped in CRMError yet (see TODO.md).
         return response.json()
 
     @staticmethod
@@ -147,4 +153,6 @@ class CRMClient:
             raise CRMConflictError(detail)
         if status_code >= 500:
             raise CRMServerError(detail)
+        # Other 4xx (e.g. 422) mean our request was malformed, which is a bug on our side, not a business outcome.
         raise CRMError(detail)
+

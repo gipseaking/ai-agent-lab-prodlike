@@ -24,6 +24,7 @@ from app.session_store import SessionStore
 logger = logging.getLogger(__name__)
 
 SessionDep = Annotated[AsyncSession, Depends(get_db)]
+# Stateless wrapper around AsyncSessionLocal, so one shared instance serves all requests.
 store = SessionStore()
 
 # Hint for clients when the LLM provider is overloaded (HTTP 503 Retry-After, in seconds).
@@ -34,6 +35,8 @@ RETRY_AFTER_SECONDS = "10"
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Build the agent at startup so a missing AGENT_MODEL stops the boot instead of failing the first request.
     get_agent()
+    # The CRM client is created once and stored on app.state. Its connection pool is reused by every request,
+    # and it must be closed explicitly, because the pool lives outside any single request's lifetime.
     crm = CRMClient.from_env()
     app.state.crm = crm
     try:
@@ -48,6 +51,7 @@ app = FastAPI(title="agent-service", version="0.1.0", lifespan=lifespan)
 
 
 def get_crm(request: Request) -> CRMClient:
+    # FastAPI dependency: reads the client created in lifespan, so routes never construct their own.
     return request.app.state.crm
 
 
@@ -56,6 +60,7 @@ CrmDep = Annotated[CRMClient, Depends(get_crm)]
 
 @app.get("/health", response_model=HealthResponse)
 async def health(session: SessionDep) -> HealthResponse:
+    # SELECT 1 round-trips to Postgres, so it proves the DB is reachable, not just that the process is alive.
     try:
         await session.execute(text("SELECT 1"))
     except SQLAlchemyError as exc:
@@ -68,6 +73,7 @@ async def health(session: SessionDep) -> HealthResponse:
 
 @app.post("/chat", response_model=ChatResponse)
 async def chat(payload: ChatRequest, crm: CrmDep) -> ChatResponse:
+    # The session row must exist before messages reference it (FK sessions.id), so it is created first.
     await store.get_or_create_session(payload.session_id)
     history = await store.load_history(payload.session_id)
     deps = AgentDeps(crm=crm, session_id=payload.session_id)
@@ -90,10 +96,11 @@ async def chat(payload: ChatRequest, crm: CrmDep) -> ChatResponse:
             detail="upstream dependency failed",
         ) from exc
 
-    # Persist only this turn; the history already contains earlier messages.
+    # new_messages() returns only this run's messages. all_messages() would also include the loaded history,
+    # and saving that again would duplicate every earlier turn in agent-db.
     new_messages = result.new_messages()
     await store.append_messages(payload.session_id, new_messages)
-    # dict.fromkeys drops repeated tool names but keeps the order of the first call.
+    # dict.fromkeys drops repeated tool names but keeps the order of the first call (dict keys are ordered since Python 3.7).
     called_tools = list(
         dict.fromkeys(
             part.tool_name

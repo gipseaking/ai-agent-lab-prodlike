@@ -41,3 +41,9 @@
 - **Isolation:** Put documentation-only updates (`README.md`, `AGENTS.md`, `ROADMAP.md`) into separate `docs:` commits rather than mixing them with code changes.
 - **Commit handoff:** When running git commands, show the IDE commit block in the same message, before the commands. One block per commit, listing the exact files to stage and the commit message. Then run the `git add` / `git commit` commands, one per line, no `&&`. Never put two commits in one call. The `git add` and `git commit` of one commit always go together in one `run_commands` call, never in separate calls.
 - **History safety:** Never run history-rewriting commands (`git reset`, `git commit --amend`, `git rebase`) without explicit approval.
+## Code Comments
+- Write comments in English.
+- Write slightly more detailed, educational comments when introducing non-obvious patterns, framework mechanics, or architectural decisions (e.g., how `lifespan` manages pooled clients, why `ModelRetry` feeds errors back to the LLM, why `dict.fromkeys` preserves call order, why a value matches a DB column limit).
+- Focus on **why** and **how it works under the hood**, not on restating trivial syntax (still skip `# return the result`, `# increment counter`, `# create FastAPI app`).
+- Use 2–4 lines when a brief explanation genuinely helps the reader learn the concept or edge case.
+- Keep docstrings concise and PEP 257-compliant on public functions, classes, and tools (especially when they become LLM tool descriptions).

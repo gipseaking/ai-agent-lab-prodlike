@@ -1,12 +1,17 @@
+# Lower bounds (>=) instead of exact pins: the image installs the newest compatible versions at build time.
+# Exact pins would be safer for reproducibility; a lock file (pip-tools/uv) is the next step if needed.
+
 # Web framework & ASGI server
 fastapi>=0.115.0
 uvicorn[standard]>=0.32.0
 
 # Validation & settings
+# python-dotenv loads .env for local runs outside Docker; inside Compose the env is injected directly.
 pydantic>=2.9.0
 python-dotenv>=1.0.1
 
 # Database (async SQLAlchemy 2.0 + PostgreSQL driver + migrations)
+# asyncpg is the async driver for postgresql+asyncpg; alembic runs migrations, not the app.
 sqlalchemy[asyncio]>=2.0.36
 asyncpg>=0.30.0
 alembic>=1.14.0

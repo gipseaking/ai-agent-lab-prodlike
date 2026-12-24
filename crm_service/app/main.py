@@ -18,11 +18,15 @@ from app.schemas import (
     ProductResponse,
 )
 
+
+# Annotated + Depends is FastAPI's dependency injection: FastAPI calls get_db per request
+# and passes the session in. Routes never create sessions themselves.
 SessionDep = Annotated[AsyncSession, Depends(get_db)]
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    # Code before yield runs on startup, code after it runs on shutdown.
     yield
     # Close pooled connections on shutdown so Postgres sees clean disconnects.
     await engine.dispose()
@@ -36,6 +40,7 @@ async def health(session: SessionDep) -> HealthResponse:
     try:
         await session.execute(text("SELECT 1"))
     except SQLAlchemyError as exc:
+        # 503 tells load balancers and Docker that the service is up but not ready to serve.
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="database unavailable",
@@ -48,6 +53,7 @@ async def list_products(
     session: SessionDep,
     category: str | None = None,
     in_stock_only: bool = False,
+    # Query bounds stop a client from asking for an unbounded page (limit=1000000).
     limit: Annotated[int, Query(ge=1, le=100)] = 10,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[Product]:
@@ -61,6 +67,7 @@ async def list_products(
 
 
 # Declared before /products/{sku} so that "search" is not captured as a SKU.
+# Starlette matches routes in declaration order, and {sku} would match the literal "search".
 @app.get("/products/search", response_model=list[ProductResponse])
 async def search_products(
     session: SessionDep,
@@ -101,6 +108,7 @@ async def create_order(payload: OrderCreateRequest, session: SessionDep) -> Orde
             customer_name=payload.customer_name,
         )
     except ProductNotFoundError as exc:
+        # Rollback discards the transaction the repository started, so no partial write survives.
         await session.rollback()
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -113,6 +121,7 @@ async def create_order(payload: OrderCreateRequest, session: SessionDep) -> Orde
             detail=f"Insufficient stock for {repository.normalize_sku(payload.sku)}",
         ) from exc
 
+    # Commit is done here, not in the repository, so one request = one transaction boundary.
     await session.commit()
     # created_at is filled by the DB server default; reload it to avoid lazy-loading in async code.
     await session.refresh(order)
