@@ -94,6 +94,53 @@ services:
       retries: 5
       start_period: 10s
 
+  agent-service:
+    build:
+      context: .
+      dockerfile: agent_service/Dockerfile
+    restart: unless-stopped
+    environment:
+      AGENT_DB_USER: ${AGENT_DB_USER:?Set AGENT_DB_USER in .env}
+      AGENT_DB_PASSWORD: ${AGENT_DB_PASSWORD:?Set AGENT_DB_PASSWORD in .env}
+      AGENT_DB_NAME: ${AGENT_DB_NAME:?Set AGENT_DB_NAME in .env}
+      AGENT_DB_HOST: ${AGENT_DB_HOST:?Set AGENT_DB_HOST in .env}
+      # Inside the network, Postgres listens on 5432; AGENT_DB_PORT is only the host-side mapping.
+      AGENT_DB_PORT: 5432
+      CRM_SERVICE_HOST: ${CRM_SERVICE_HOST:?Set CRM_SERVICE_HOST in .env}
+      CRM_SERVICE_PORT: ${CRM_SERVICE_PORT:?Set CRM_SERVICE_PORT in .env}
+      # PydanticAI model string "provider:model_name"; the matching API key is read by the provider SDK.
+      AGENT_MODEL: ${AGENT_MODEL:?Set AGENT_MODEL in .env}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    command:
+      [
+        "uvicorn",
+        "app.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "${AGENT_SERVICE_PORT:?Set AGENT_SERVICE_PORT in .env}",
+      ]
+    ports:
+      - "${AGENT_SERVICE_PORT:?Set AGENT_SERVICE_PORT in .env}:${AGENT_SERVICE_PORT:?Set AGENT_SERVICE_PORT in .env}"
+    depends_on:
+      agent-db:
+        condition: service_healthy
+      crm-service:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:${AGENT_SERVICE_PORT:?Set AGENT_SERVICE_PORT in .env}/health', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
 
 volumes:
   crm_pg_data:

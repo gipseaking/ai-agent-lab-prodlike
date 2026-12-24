@@ -1,9 +1,15 @@
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
-from pydantic_ai.exceptions import ModelHTTPError, ToolRetriesExceeded, UnexpectedModelBehavior
+from pydantic_ai.exceptions import (
+    ModelAPIError,
+    ModelUnavailableError,
+    ToolRetriesExceeded,
+    UnexpectedModelBehavior,
+)
 from pydantic_ai.messages import ModelResponse, ToolCallPart
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -15,8 +21,13 @@ from app.db import engine, get_db
 from app.schemas import ChatRequest, ChatResponse, HealthResponse
 from app.session_store import SessionStore
 
+logger = logging.getLogger(__name__)
+
 SessionDep = Annotated[AsyncSession, Depends(get_db)]
 store = SessionStore()
+
+# Hint for clients when the LLM provider is overloaded (HTTP 503 Retry-After, in seconds).
+RETRY_AFTER_SECONDS = "10"
 
 
 @asynccontextmanager
@@ -62,7 +73,17 @@ async def chat(payload: ChatRequest, crm: CrmDep) -> ChatResponse:
     deps = AgentDeps(crm=crm, session_id=payload.session_id)
     try:
         result = await get_agent().run(payload.message, message_history=history, deps=deps)
-    except (CRMError, ModelHTTPError, ToolRetriesExceeded, UnexpectedModelBehavior) as exc:
+    except ModelUnavailableError as exc:
+        # Transient provider overload (e.g. Gemini 503): the client may retry later.
+        logger.exception("LLM provider unavailable for session %s", payload.session_id)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="language model is temporarily unavailable",
+            headers={"Retry-After": RETRY_AFTER_SECONDS},
+        ) from exc
+    except (CRMError, ModelAPIError, ToolRetriesExceeded, UnexpectedModelBehavior) as exc:
+        # Non-transient failure: retrying the same request would fail the same way.
+        logger.exception("chat turn failed for session %s", payload.session_id)
         # The turn is not saved on failure, so the history stays consistent with what the customer saw.
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
@@ -72,13 +93,16 @@ async def chat(payload: ChatRequest, crm: CrmDep) -> ChatResponse:
     # Persist only this turn; the history already contains earlier messages.
     new_messages = result.new_messages()
     await store.append_messages(payload.session_id, new_messages)
-    called_tools = [
-        part.tool_name
-        for message in new_messages
-        if isinstance(message, ModelResponse)
-        for part in message.parts
-        if isinstance(part, ToolCallPart) and part.tool_name in TOOL_NAMES
-    ]
+    # dict.fromkeys drops repeated tool names but keeps the order of the first call.
+    called_tools = list(
+        dict.fromkeys(
+            part.tool_name
+            for message in new_messages
+            if isinstance(message, ModelResponse)
+            for part in message.parts
+            if isinstance(part, ToolCallPart) and part.tool_name in TOOL_NAMES
+        )
+    )
     return ChatResponse(
         reply=result.output.reply,
         matched_products=result.output.matched_products,

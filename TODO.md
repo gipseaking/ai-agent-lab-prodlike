@@ -34,26 +34,26 @@
 - [x] ~~Verify `crm-service` endpoints independently via Swagger UI (`/docs`)~~
 
 ## Phase 3: `agent-service` (PydanticAI & Persistent Memory)
-- [ ] Implement async HTTP client `CRMClient` (`agent_service/app/crm_client.py`) using `httpx.AsyncClient` (base URL built from `CRM_SERVICE_HOST` + `CRM_SERVICE_PORT` env vars, explicit timeouts, typed error mapping for `404`/`409`/`5xx`/timeouts):
-  - `search_products(query, category)`
-  - `get_product_price(sku)`
-  - `create_order(sku, quantity)`
-- [ ] Implement async `SessionStore` (`agent_service/app/session_store.py`) against `agent-db`:
-  - `get_or_create_session(session_id)`
-  - `load_history(session_id)` -> deserialized via `ModelMessagesTypeAdapter`
-  - `append_messages(session_id, messages)` -> persist full `ToolCallPart` / `ToolReturnPart` in `messages.payload` (`JSONB`)
-- [ ] Implement **PydanticAI** agent (`agent_service/app/agent.py`):
-  - Type hints + docstrings as single source of truth with automatic argument validation
-  - Built-in retries for validation/tool errors
-  - Env-driven model swapping (switch LLM provider/model via `.env` without changing code)
-  - Dependency Injection (`Deps` dataclass with `CRMClient` and `session_id`)
-  - `Structured Output` (`reply`, `matched_products`, `called_tools`)
-  - Register tools (`@agent.tool`): `get_product_price`, `search_products`, `create_order`
-- [ ] Build FastAPI app (`agent_service/app/main.py`):
-  - `GET /health` (service + `agent-db` ping)
-  - `POST /chat` (`session_id`, `message` -> loads history, runs agent, saves new messages, returns structured response)
-- [ ] Add `agent-service` to `docker-compose.yml` (`depends_on: agent-db, crm-service`) and verify end-to-end flow via Swagger UI (`/docs`)
-- [ ] Update `README.md` with final API endpoints, architecture flow, and example `/chat` requests
+- [x] ~~Implement async HTTP client `CRMClient` (`agent_service/app/crm_client.py`) using `httpx.AsyncClient` (base URL built from `CRM_SERVICE_HOST` + `CRM_SERVICE_PORT` env vars, explicit timeouts, typed error mapping for `404`/`409`/`5xx`/timeouts):~~
+  - ~~`search_products(query, category, limit)` (`limit` added to match the CRM endpoint)~~
+  - ~~`get_product_price(sku)`~~
+  - ~~`create_order(sku, quantity, customer_name)` (`customer_name` is required by crm-service)~~
+- [x] ~~Implement async `SessionStore` (`agent_service/app/session_store.py`) against `agent-db`:~~
+  - ~~`get_or_create_session(session_id)`~~
+  - ~~`load_history(session_id)` -> deserialized via `ModelMessagesTypeAdapter`~~
+  - ~~`append_messages(session_id, messages)` -> persist full `ToolCallPart` / `ToolReturnPart` in `messages.payload` (`JSONB`)~~
+- [x] ~~Implement **PydanticAI** agent (`agent_service/app/agent.py`):~~
+  - ~~Type hints + docstrings as single source of truth with automatic argument validation~~
+  - ~~Built-in retries for validation/tool errors (`retries={"tools": 2, "output": 2}`)~~
+  - ~~Env-driven model swapping (switch LLM provider/model via `AGENT_MODEL` in `.env` without changing code)~~
+  - ~~Dependency Injection (`AgentDeps` dataclass with `CRMClient` and `session_id`)~~
+  - ~~`Structured Output` (`reply`, `matched_products`; `called_tools` is derived from message history in `main.py`)~~
+  - ~~Tools (`search_products`, `get_product_price`, `create_order`) registered in `build_agent()` via `agent.tool(...)`; the agent is built lazily by `get_agent()`~~
+- [x] ~~Build FastAPI app (`agent_service/app/main.py`):~~
+  - ~~`GET /health` (service + `agent-db` ping)~~
+  - ~~`POST /chat` (`session_id`, `message` -> loads history, runs agent, saves new messages, returns structured response)~~
+- [x] ~~Add `agent-service` to `docker-compose.yml` (`depends_on: agent-db, crm-service`) and verify end-to-end flow via Swagger UI (`/docs`)~~
+- [x] ~~Update `README.md` with final API endpoints, architecture flow, and example `/chat` requests~~
 
 ## Phase 4: Business Logic & Guardrails
 - [ ] Verify inventory checks and DB transaction rollback in `create_order` (`stock` never goes below zero)
